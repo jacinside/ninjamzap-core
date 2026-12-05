@@ -58,6 +58,8 @@ struct MetronomeSound {
 using OnConnectCallback = std::function<void()>;
 using OnDisconnectCallback = std::function<void(int reason)>;
 using OnChatMessageCallback = std::function<void(const char* username, const char* message)>;
+// A private message (PRIVMSG) to this user only. Unset: it goes to OnChatMessageCallback as before.
+using OnPrivateMessageCallback = std::function<void(const char* fromUser, const char* message)>;
 using OnIntervalCallback = std::function<void(int bpm, int bpi)>;
 using OnRawDataCallback = std::function<void(int eventType, const unsigned char *guid,
                                               unsigned int fourcc, const char *username,
@@ -92,6 +94,7 @@ public:
     void setOnConnect(OnConnectCallback callback);
     void setOnDisconnect(OnDisconnectCallback callback);
     void setOnChatMessage(OnChatMessageCallback callback);
+    void setOnPrivateMessage(OnPrivateMessageCallback callback) { onPrivateMessageCallback = std::move(callback); }
     void setOnInterval(OnIntervalCallback callback);
     void setOnRawData(OnRawDataCallback callback);
     void setIntervalSwapCallback(std::function<void()> callback);
@@ -203,6 +206,8 @@ public:
     
     // Chat functionality
     void sendChatMessage(const std::string& message);
+    // To one user only (NINJAM PRIVMSG); the server doesn't echo it back to the sender.
+    void sendPrivateMessage(const std::string& toUser, const std::string& message);
     
     // Session info
     int getBPM();
@@ -255,6 +260,7 @@ public:
   OnConnectCallback onConnectCallback;
   OnDisconnectCallback onDisconnectCallback;
   OnChatMessageCallback onChatMessageCallback;
+  OnPrivateMessageCallback onPrivateMessageCallback;
   OnIntervalCallback onIntervalCallback;
   OnRawDataCallback onRawDataCallback;
   std::function<void()> intervalSwapCb;

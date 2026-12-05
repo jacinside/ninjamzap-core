@@ -93,9 +93,16 @@ NinjamClientAdapter::~NinjamClientAdapter() {
 static void njClientChatCallback(void* obj, NJClient* client, const char** parms, int nparms) {
   NinjamClientAdapter* adapter = static_cast<NinjamClientAdapter*>(obj);
 
-  if (nparms < 1 || !adapter || !adapter->onChatMessageCallback || !parms[0]) return;
+  if (nparms < 1 || !adapter || !parms[0]) return;
 
   const char* type = parms[0];
+
+  if (!strcmp(type, "PRIVMSG") && adapter->onPrivateMessageCallback) {
+    // Private message, to this user only: parms[1] = sender, parms[2] = text
+    adapter->onPrivateMessageCallback(parms[1] ? parms[1] : "", parms[2] ? parms[2] : "");
+    return;
+  }
+  if (!adapter->onChatMessageCallback) return;
 
   if (!strcmp(type, "MSG")) {
     // Regular/server message: parms[1] = sender (empty = server), parms[2] = text
@@ -842,6 +849,12 @@ float NinjamClientAdapter::getUserChannelPeak(int useridx, int channelidx, int w
 void NinjamClientAdapter::sendChatMessage(const std::string& message) {
     if (connected) {
         client->sendChatMessage(message);
+    }
+}
+
+void NinjamClientAdapter::sendPrivateMessage(const std::string& toUser, const std::string& message) {
+    if (connected) {
+        client->sendPrivateMessage(toUser, message);
     }
 }
 

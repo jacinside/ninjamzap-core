@@ -57,6 +57,7 @@ public:
   void setUserChannelState(int userId, int channelId,bool setsub, bool sub, bool setvol, float vol, bool setpan, float pan, bool setmute, bool mute, bool setsolo, bool solo, bool setoutch, int outchannel);
   void setLocalChannelVolume(int channelId, float volume);
   void sendChatMessage(std::string message);
+  void sendPrivateMessage(const std::string &toUser, const std::string &message);
 
   // Raw data channel passthrough
   void setRawDataCallback(NJClient::RawDataCallback cb, void *userData);

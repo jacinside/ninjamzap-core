@@ -464,6 +464,12 @@ void NinjamClient::sendChatMessage(std::string message) {
   }
 }
 
+void NinjamClient::sendPrivateMessage(const std::string &toUser, const std::string &message) {
+  if (njClient && !toUser.empty() && !message.empty()) {
+    njClient->ChatMessage_Send("PRIVMSG", toUser.c_str(), message.c_str());
+  }
+}
+
 void NinjamClient::setRawDataCallback(NJClient::RawDataCallback cb, void *userData) {
   if (njClient) {
     njClient->RawData_Callback = cb;
