@@ -474,6 +474,48 @@ TEST_CASE("34b_voice_chat_toggle_unstable — re-sync after OFF->ON->OFF with st
           18000);
 }
 
+// 34m: interval mode, then voice chat ON. The core flushes the sender's queued audio at
+// the switch, so the interval video queued or playing for it must go too: once a newer
+// interval's frame (live) is out, no frame of an older interval may follow. Before the
+// fix the playing interval kept pacing out next to the live frames, two streams interleaved
+// into one decoder (seen on iPhone as frames of two intervals mixed on screen).
+TEST_CASE("34m_voice_chat_on_no_mixed_intervals — no older interval's frame after a live one",
+          "[sync][scenario34]") {
+  auto &log = videosync::SyncLogCapture::instance();
+  log.clear();
+  videosync::TestClient sender(makeOpts("anonymous:vc34m_sender", true));
+  videosync::TestClient receiver(makeOpts("anonymous:vc34m_recv", false));
+  REQUIRE(sender.connectAndJoin(8s));
+  REQUIRE(receiver.connectAndJoin(8s));
+  sender.sendFakeSPSPPS();
+  waitForSwaps(sender, receiver);
+  receiver.stallAudio(gRecvPhaseMs);
+  std::this_thread::sleep_for(std::chrono::milliseconds(2 * kIntervalMs));
+
+  // 4 intervals of interval mode (the receiver plays one behind), then ON mid-interval.
+  RunResult r = runPlan(sender, receiver, {{4 * kIntervalMs + kIntervalMs / 3, 1, 0, 0}}, 8 * kIntervalMs,
+                        "vc34m_sender");
+  bool modeChangeLogged = false;
+  for (const auto &line : log.all())
+    if (line.find("MODE-CHANGE video reset: key=vc34m_sender") != std::string::npos && line.find("toLive=1") != std::string::npos) modeChangeLogged = true;
+  int maxTag = -1, back = 0, afterOn = 0;
+  bool sawInterval = false;
+  for (const auto &f : r.delivered) {
+    videosync::FakeFramePayload p;
+    if (!videosync::parseFakeFrame(f.data.data(), (int)f.data.size(), p)) continue;
+    const int tag = (int)p.intervalIdx;
+    if (tag < maxTag) ++back;
+    maxTag = std::max(maxTag, tag);
+    sawInterval = true;
+    if (f.totalFrames == f.frameIndex + 1) ++afterOn; // live frames are delivered as they arrive
+  }
+  std::fprintf(stderr, "[scenario34m] delivered=%zu older-after-newer=%d live=%d modeChangeLogged=%d\n",
+               r.delivered.size(), back, afterOn, modeChangeLogged ? 1 : 0);
+  REQUIRE(sawInterval);
+  CHECK(afterOn >= 5); // the live path ran (paced intervals also end with one such frame)
+  CHECK(back == 0);
+}
+
 // Control for 34b (hidden; run with "[scenario34-control]"): the same stalls with
 // voice chat never turned on, to tell what the stalls cost on their own.
 TEST_CASE("34x_stalls_without_voice_chat — control for 34b", "[.][scenario34-control]") {

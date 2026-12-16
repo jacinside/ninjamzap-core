@@ -1435,6 +1435,9 @@ int NJClient::Run() // nonzero if sleep ok
                       theuser->channels[cid].next_ds[0]=0;
                       theuser->channels[cid].next_ds[1]=0;
 //                      OutputDebugString("channel flags changed, flushing sources\n");
+                      // The video queued for the audio just flushed goes with it (both ways).
+                      if (!(f & 0x10) && !(theuser->channels[cid].flags & 0x10))
+                        resetVideoForModeChange(theuser->name.Get(), (f & 2) != 0);
                     }
                     theuser->channels[cid].flags = f;
 
@@ -2591,6 +2594,91 @@ void NJClient::ResetAllVideoSyncState()
   if (resetCount > 0) {
     SYNCLOG("FOREGROUND video sync reset complete: %d streams cleared", resetCount);
   }
+}
+
+
+// A remote user's audio channel switched voice chat on or off. The user-info handler just
+// flushed that channel's queued audio, so the video queued or playing for it goes too:
+//   - going live, the interval video kept pacing out from `playing` next to the live frames,
+//     two streams interleaved into one decoder (frames of two intervals mixed on screen);
+//   - going to intervals, the live frames still in the delay line belong to audio that is gone,
+//     and the rest of the interval in progress has no sync marker (its first frames went live).
+// Going live keeps the download in progress (its guid in `accumulating`) with any half-received
+// frame, so the rest of that interval's frames go out live, numbered where they were.
+void NJClient::resetVideoForModeChange(const char *username, bool toLive)
+{
+  m_video_recv_cs.Enter();
+  for (int vi = 0; vi < m_video_streams.GetSize(); vi++) {
+    VideoRecvState *vs = m_video_streams.Get(vi);
+    if (!vs || strcmp(vs->stream_username, username)) continue;
+
+    // Going live: where the download in progress is being written (the buffer it is appended
+    // to after a mid-download startPlaying — next, or pending / playing once a swap moved it on —
+    // else accumulating), its frame count and any half-received frame.
+    VideoRecvBuffer *src = NULL;
+    if (toLive && vs->accumulating.active) {
+      src = &vs->accumulating;
+      if (vs->append_active) {
+        VideoRecvBuffer *appended = vs->append_to_pending ? &vs->pending : vs->append_to_next ? &vs->next : &vs->playing;
+        if (appended->active && !memcmp(appended->guid, vs->accumulating.guid, 16)) src = appended;
+      }
+    }
+    int liveIdx = 0, partialRemaining = 0;
+    WDL_HeapBuf partial;
+    if (src) {
+      liveIdx = src->frameCount;
+      if (src->pending_remaining > 0 && src->frameOffsets.GetSize() > src->frameCount) {
+        const int off = src->frameOffsets.Get()[src->frameCount];
+        const int len = src->data.GetSize() - off;
+        if (len > 0) {
+          partial.Resize(len, false);
+          memcpy(partial.Get(), (const char *)src->data.Get() + off, len);
+          partialRemaining = src->pending_remaining;
+        }
+      }
+    }
+
+    SYNCLOG("MODE-CHANGE video reset: key=%s toLive=%d playing=%d next=%d pending=%d awaiting=%d liveQ=%d keepDownload=%d liveIdx=%d",
+      vs->key, toLive ? 1 : 0, vs->playing.active ? 1 : 0, vs->next.active ? 1 : 0, vs->pending.active ? 1 : 0,
+      vs->awaiting_count, vs->live_delay_q.GetSize(), src ? 1 : 0, liveIdx);
+
+    vs->next.reset();
+    vs->pending.reset();
+    vs->playing.reset();
+    for (int a = 0; a < 2; a++) vs->awaiting[a].reset();
+    vs->awaiting_count = 0;
+    vs->frame_idx = 0;
+    vs->expected_frames = 0;
+    vs->append_active = false;
+    vs->append_to_next = false;
+    vs->append_to_pending = false;
+    memset(vs->append_guid, 0, 16);
+    vs->empty_count = 0;
+    vs->hold_count = 0;
+    memset(vs->prev_ds_guid, 0, 16);
+    vs->synced = false;
+    vs->last_played_sender_seq = -1;
+    memset(vs->last_played_audio_guid, 0, 16);
+    vs->live_delay_q.Empty(true);
+
+    if (src) {
+      vs->accumulating.data.Resize(0);
+      vs->accumulating.frameOffsets.Resize(0);
+      vs->accumulating.frameCount = 0;
+      vs->accumulating.pending_remaining = 0;
+      if (partialRemaining > 0) {
+        vs->accumulating.data.Resize(partial.GetSize(), false);
+        memcpy(vs->accumulating.data.Get(), partial.Get(), partial.GetSize());
+        vs->accumulating.frameOffsets.Resize(1, false);
+        vs->accumulating.frameOffsets.Get()[0] = 0;
+        vs->accumulating.pending_remaining = partialRemaining;
+      }
+      vs->live_frame_idx = liveIdx;
+    } else {
+      vs->accumulating.reset(); // the rest of this download is dropped; the next BEGIN starts clean
+    }
+  }
+  m_video_recv_cs.Leave();
 }
 
 

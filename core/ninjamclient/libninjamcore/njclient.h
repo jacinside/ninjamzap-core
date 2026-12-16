@@ -277,6 +277,9 @@ public:
   // video-vs-audio alignment after foreground. Same cleanup as USER-LEAVE
   // but applied to all streams without removing them.
   void ResetAllVideoSyncState();
+  // A remote user's audio channel switched voice chat on/off: drop that user's video queued
+  // for the flushed audio (keeps the download in progress when going live).
+  void resetVideoForModeChange(const char *username, bool toLive);
 
   WDL_Mutex m_remotechannel_rd_mutex;
 
