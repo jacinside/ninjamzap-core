@@ -155,6 +155,10 @@ public:
   char *GetUser() { return m_user.Get(); }
   char *GetHostName() { return m_host.Get(); }
   bool GetServerVideoSupported() { return m_server_video_supported; }
+  // Largest video the server allows (server_caps bits 2-4): 1 = up to 720p, 2 = up to
+  // 1080p30. 0 when the server has no video. A video server that predates the field
+  // sends 0 there, which means 720p.
+  int GetServerVideoMaxTier() { return m_server_video_supported ? (m_server_video_max_tier > 0 ? m_server_video_max_tier : 1) : 0; }
 
   float GetActualBPM() { return (float) m_active_bpm; }
   int GetBPI() { return m_active_bpi; }
@@ -318,6 +322,7 @@ protected:
   int m_connection_keepalive;
   int m_sync_interval_cnt; // debug: interval counter for sync logging
   bool m_server_video_supported; // server advertised video capability (bit 1 of server_caps)
+  int m_server_video_max_tier; // largest video allowed (bits 2-4 of server_caps), 0 = not advertised
   FILE *m_logFile;
 #ifndef NJCLIENT_NO_XMIT_SUPPORT
   FILE *m_oggWrite;

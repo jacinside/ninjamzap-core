@@ -1013,6 +1013,13 @@ bool NinjamClientAdapter::isServerVideoSupported() {
     return false;
 }
 
+int NinjamClientAdapter::getServerVideoMaxTier() {
+    if (connected && client) {
+        return client->gsNjClient()->GetServerVideoMaxTier();
+    }
+    return 0;
+}
+
 // Implementation of syncWithServerClock
 void NinjamClientAdapter::syncWithServerClock() {
     if (!connected || !client) return;

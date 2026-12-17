@@ -228,6 +228,7 @@ public:
     std::string getErrorString();
     const char* getLocalUserName();
     bool isServerVideoSupported();
+    int getServerVideoMaxTier();
 
     // Metronome playback
     void playMetronomeTick(bool isDownbeat);

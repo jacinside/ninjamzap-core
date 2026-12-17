@@ -767,6 +767,7 @@ void NJClient::_reinit()
 
   m_connection_keepalive=0;
   m_server_video_supported=false;
+  m_server_video_max_tier=0;
   m_status=-1;
 
   m_in_auth=0;
@@ -1309,6 +1310,7 @@ int NJClient::Run() // nonzero if sleep ok
 
               m_connection_keepalive=(cha.server_caps>>8)&0xff;
               m_server_video_supported=(cha.server_caps&2)!=0;
+              m_server_video_max_tier=(cha.server_caps>>2)&7;
 
 //              printf("Got keepalive of %d\n",m_connection_keepalive);
 
