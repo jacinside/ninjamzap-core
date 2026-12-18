@@ -134,9 +134,14 @@ RunResult runPlan(videosync::TestClient &sender, videosync::TestClient &receiver
                      nowMs, s.subscribeCh1 ? "re-" : "un", sender.currentSwap());
       }
       const int longest = std::max({s.stallSenderMs, s.stallRecvMs, s.netSenderMs, s.netRecvMs});
+      // A (re)subscription reaches the server on its own time: sent just before the sender's
+      // boundary, it can apply after the next interval's BEGIN, and ch1 then rejoins one
+      // interval later than the swap read here (seen on CI: ch1 silent one interval longer and
+      // the rejoin interval's video, which is not checked, counted as settled).
       r.lastEventTag = std::max(r.lastEventTag, sender.currentSwap() +
                                 (longest + kIntervalMs - 1) / kIntervalMs +
-                                (s.notifyAfterBoundary ? 1 : 0));
+                                (s.notifyAfterBoundary ? 1 : 0) +
+                                (s.subscribeCh1 >= 0 ? 1 : 0));
     }
     if (pendingNotifySwap >= 0 && sender.currentSwap() > pendingNotifySwap) {
       if (pendingNotifyAt == std::chrono::steady_clock::time_point{})
